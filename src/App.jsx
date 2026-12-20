@@ -1,12 +1,12 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {PRODI,JADWAL} from './data.js'
+import {PRODI,JADWAL,KURIKULUM,totalSksProdi,sksSemester,matkulSemua,capaianMatkul} from './data.js'
 import {REFERENSI} from './references.js'
-import {tanyaAI,buatKuis,nilaiTugas,bukuOf,videoOf} from './ai.js'
+import {tanyaAIDetail,buatKuis,nilaiTugas,bukuOf,videoOf} from './ai.js'
 import Avatar from './Avatar.jsx'
 import Ktm from './Ktm.jsx'
 import {useTTS} from './tts.js'
 import {muatData,simpanData} from './db.js'
-import {sksOf,buatNIM,gradeOf,jadwalOf,tugasOf,PENGUMUMAN,kalenderAkademik,fmtTanggal,hariIni,HARI} from './campus.js'
+import {sksOf,buatNIM,gradeOf,jadwalOf,cekBentrok,tugasOf,PENGUMUMAN,kalenderAkademik,fmtTanggal,hariIni,HARI,SEMESTERS} from './campus.js'
 
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 const ytId=u=>u?.match(/v=([\w-]+)/)?.[1]
@@ -43,7 +43,7 @@ const BOTTOM=[['dashboard','Beranda','home'],['kelas','Kelas','book'],['tugas','
 export default function App(){
   const [data,setData]=useState(null);const [mode,setMode]=useState('demo')
   const [view,setView]=useState('dashboard');const [matkul,setMatkul]=useState(null);const [tab,setTab]=useState('kelas')
-  const [dark,setDark]=useState(()=>load('pxi_dark',false))
+  const [dark,setDark]=useState(()=>load('pxi_dark',false));const [mauHapus,setMauHapus]=useState(false)
   useEffect(()=>{muatData().then(({data:d,mode:m})=>{setMode(m);setData({...kosong,...(d||{})})})},[])
   useEffect(()=>{if(data)simpanData(data)},[data])
   useEffect(()=>{document.documentElement.dataset.theme=dark?'dark':'light';localStorage.setItem('pxi_dark',JSON.stringify(dark))},[dark])
@@ -53,11 +53,18 @@ export default function App(){
   const prodi=student?PRODI.find(p=>p.id===student.prodiId):null
   const sem=student?.semester||1
   const krsSem=data.krs[sem]||[]
-  const semuaKrs=Object.values(data.krs).flat()
+  const semuaKrs=[...new Set(Object.values(data.krs).flat())]
+  const targetSks=prodi?totalSksProdi(prodi.id):0
+  const sksM=(m,s)=>sksOf(m,student?.prodiId,s)
   const dinilai=semuaKrs.filter(m=>progress[m]!=null)
-  const sksTotal=semuaKrs.reduce((a,m)=>a+sksOf(m),0)
-  const sksLulus=dinilai.filter(m=>progress[m]>=55).reduce((a,m)=>a+sksOf(m),0)
-  const ipk=dinilai.length?(dinilai.reduce((a,m)=>a+gradeOf(progress[m])[1]*sksOf(m),0)/dinilai.reduce((a,m)=>a+sksOf(m),0)):0
+  const sksTotal=semuaKrs.reduce((a,m)=>a+sksM(m),0)
+  const sksLulus=dinilai.filter(m=>progress[m]>=55).reduce((a,m)=>a+sksM(m),0)
+  const ipk=dinilai.length?(dinilai.reduce((a,m)=>a+gradeOf(progress[m])[1]*sksM(m),0)/dinilai.reduce((a,m)=>a+sksM(m),0)):0
+  // Pindah semester 1-8; KRS semester baru otomatis terisi paket semester itu
+  // bila belum pernah diatur (array kosong pilihan mahasiswa tetap dihormati).
+  const gantiSemester=ns=>{const t=Math.min(8,Math.max(1,ns));if(t===sem)return
+    upd(d=>({student:{...d.student,semester:t},
+      krs:d.krs[t]===undefined?{...d.krs,[t]:JADWAL[prodi.id][t]}:d.krs}))}
   const presensi=data.absen.length?Math.min(100,Math.round(data.absen.length/Math.max(1,Math.ceil((Date.now()-new Date(student?.daftar||Date.now()))/864e5)*5/7)*100)):0
 
   if(!student)return <Landing dark={dark} setDark={setDark} mode={mode} onDaftar={(nama,p,semester)=>{
@@ -89,13 +96,19 @@ export default function App(){
           <div><small>MAHASISWA AKTIF · {prodi.kode} · SEMESTER {sem}</small>
             <h2>Halo, {student.nama.split(' ')[0]}!</h2>
             <p>{prodi.nama} · NIM {student.nim}</p></div>
-          <div className="ring" style={{"--p":`${Math.min(100,sksLulus/144*100)}%`}}><b>{sksLulus}</b><span>SKS lulus</span></div>
+          <div className="ring" style={{"--p":`${Math.min(100,targetSks?sksLulus/targetSks*100:0)}%`}}><b>{sksLulus}</b><span>dari {targetSks} SKS</span></div>
         </div>
         <div className="hero-actions">
           <button className="btn white" disabled={data.absen.includes(hariIni())}
             onClick={()=>upd(d=>({absen:[...d.absen,hariIni()]}))}>
             <I d={ICON.check}/>{data.absen.includes(hariIni())?'Sudah absen hari ini':'Absen hari ini'}</button>
-          <button className="btn glass" onClick={()=>upd(d=>({student:{...d.student,semester:sem===1?2:1}}))}>Semester {sem===1?2:1}</button>
+          <div className="sem-stepper">
+            <button className="btn glass" disabled={sem<=1} onClick={()=>gantiSemester(sem-1)} aria-label="Semester sebelumnya">‹</button>
+            <select className="sem-select" value={sem} onChange={e=>gantiSemester(+e.target.value)} aria-label="Pilih semester">
+              {SEMESTERS.map(s=><option key={s} value={s}>Semester {s}</option>)}
+            </select>
+            <button className="btn glass" disabled={sem>=8} onClick={()=>gantiSemester(sem+1)} aria-label="Semester berikutnya">›</button>
+          </div>
         </div>
       </section>
 
@@ -109,7 +122,7 @@ export default function App(){
       </section>
 
       <section className="stat-row">
-        {[['IPK',ipk?ipk.toFixed(2):'0.00','dari 4.00'],['SKS diambil',sksTotal,'dari 144'],['Presensi',presensi+'%',data.absen.length+' hari'],['Tugas',`${tugasSelesai}/${tugasSemua.length}`,'selesai dinilai']]
+        {[['IPK',ipk?ipk.toFixed(2):'0.00','dari 4.00'],['SKS diambil',sksTotal,'dari '+targetSks],['Presensi',presensi+'%',data.absen.length+' hari'],['Tugas',`${tugasSelesai}/${tugasSemua.length}`,'selesai dinilai']]
           .map(([l,v,s])=><div key={l} className="stat"><small>{l}</small><b>{v}</b><span>{s}</span></div>)}
       </section>
 
@@ -118,45 +131,41 @@ export default function App(){
         <button key={c} className="course-card reveal" style={{animationDelay:`${i*50}ms`}} onClick={()=>bukaMatkul(c)}>
           <span className="course-ic" style={{background:prodi.warna}}>{c.split(' ').slice(0,2).map(w=>w[0]).join('')}</span>
           <span className="grow"><b>{c}</b>
-            <small>{sksOf(c)} SKS · {jadwalOf(c,i).hari} {jadwalOf(c,i).jam}</small>
+            <small>{sksM(c,sem)} SKS · {jadwalOf(c,prodi.id,sem).hari} {jadwalOf(c,prodi.id,sem).jam} · {jadwalOf(c,prodi.id,sem).ruang}</small>
             {b&&<small className="ref-line">Acuan: {b.judul} — {b.penulis}</small>}</span>
           {progress[c]!=null?<span className="grade-chip">{gradeOf(progress[c])[0]}</span>:<I d={ICON.arrow}/>}
         </button>)})}</section>
       :<p className="hint">KRS semester ini kosong. Ambil mata kuliah di menu KRS dulu ya.</p>}
+      <Kompetensi prodi={prodi} data={data}/>
     </div>
 
     :view==='kelas'?<div className="fade">
       <div className="sec-head"><h3>Semua kelas {prodi.nama}</h3></div>
-      {[1,2].map(s=><section key={s}><p className="group-label">Semester {s}</p>
-        <div className="course-list">{JADWAL[prodi.id][s].map((c,i)=>
+      {SEMESTERS.map(s=><section key={s}><p className="group-label">Semester {s} · paket {sksSemester(prodi.id,s)} SKS{s===sem?' · semester kamu':''}</p>
+        <div className="course-list">{KURIKULUM[prodi.id][s].map(m=>{const c=m.nama;const j=jadwalOf(c,prodi.id,s);return (
           <button key={c} className="course-card" onClick={()=>bukaMatkul(c)}>
             <span className="course-ic" style={{background:prodi.warna}}>{c.split(' ').slice(0,2).map(w=>w[0]).join('')}</span>
-            <span className="grow"><b>{c}</b><small>{sksOf(c)} SKS · dosen Mbak You</small></span>
+            <span className="grow"><b>{c}</b><small>{m.sks} SKS{m.jenis!=='wajib'?' · '+m.jenis:''} · {j.hari} {j.jam} · {j.ruang}</small></span>
             {progress[c]!=null?<span className="grade-chip">{gradeOf(progress[c])[0]}</span>:<I d={ICON.arrow}/>}
-          </button>)}</div></section>)}
+          </button>)})}</div></section>)}
     </div>
 
-    :view==='krs'?<div className="fade"><div className="sec-head"><h3>Kartu Rencana Studi</h3><span className="chip">{krsSem.reduce((a,m)=>a+sksOf(m),0)} SKS</span></div>
-      <p className="hint">Semester {sem} · centang mata kuliah yang kamu ambil.</p>
-      <section className="list">{JADWAL[prodi.id][sem].map(m=>{const ambil=krsSem.includes(m);return <label key={m} className={'row'+(ambil?' on':'')}>
-        <input type="checkbox" checked={ambil} onChange={()=>upd(d=>({krs:{...d.krs,[sem]:ambil?krsSem.filter(x=>x!==m):[...krsSem,m]}}))}/>
-        <span className="grow"><b>{m}</b><small>{sksOf(m)} SKS</small></span>
-        {progress[m]!=null&&<span className="grade-chip">{gradeOf(progress[m])[0]}</span>}</label>})}</section></div>
+    :view==='krs'?<Krs prodi={prodi} sem={sem} krsSem={krsSem} progress={progress} upd={upd}/>
 
     :view==='jadwal'?<div className="fade"><div className="sec-head"><h3>Jadwal kuliah</h3></div>
-      {HARI.map(h=>{const items=krsSem.map((m,i)=>({m,...jadwalOf(m,i)})).filter(x=>x.hari===h)
+      {HARI.map(h=>{const items=krsSem.map(m=>({m,...jadwalOf(m,prodi.id,sem)})).filter(x=>x.hari===h).sort((a,b)=>a.jam.localeCompare(b.jam))
         return <section key={h} className="day-card"><h4>{h}</h4>{items.length?items.map(x=>
           <button key={x.m} className="row btn-row" onClick={()=>bukaMatkul(x.m)}>
             <span className="time-chip">{x.jam.split('–')[0]}</span>
-            <span className="grow"><b>{x.m}</b><small>{x.jam} · {x.ruang} · {x.dosen}</small></span><I d={ICON.arrow}/></button>)
+            <span className="grow"><b>{x.m}</b><small>{x.jam} · {x.ruang} · {x.dosen} · {x.sks} SKS</small></span><I d={ICON.arrow}/></button>)
           :<p className="hint">Tidak ada kuliah.</p>}</section>})}</div>
 
-    :view==='tugas'?<Tugas data={data} krsSem={krsSem} upd={upd}/>
+    :view==='tugas'?<Tugas data={data} krsSem={krsSem} upd={upd} prodi={prodi}/>
     :view==='nilai'?<div className="fade"><div className="sec-head"><h3>Transkrip nilai</h3></div>
       <section className="stat-row three">{[['IPK',ipk?ipk.toFixed(2):'—'],['SKS lulus',sksLulus],['Matkul dinilai',dinilai.length]]
         .map(([l,v])=><div key={l} className="stat"><small>{l}</small><b>{v}</b></div>)}</section>
       <section className="list">{semuaKrs.map(m=><div key={m} className="row">
-        <span className="grow"><b>{m}</b><small>{sksOf(m)} SKS</small></span>
+        <span className="grow"><b>{m}</b><small>{sksM(m)} SKS · semester {jadwalOf(m,prodi.id).semester}</small></span>
         {progress[m]!=null?<span className="grade-chip big">{gradeOf(progress[m])[0]} · {progress[m]}</span>
           :<button className="btn small" onClick={()=>bukaMatkul(m,'kuis')}>Ikut kuis</button>}</div>)}</section>
       <p className="hint">Nilai dari skor kuis terbaik tiap mata kuliah.</p></div>
@@ -176,11 +185,15 @@ export default function App(){
         <div className="list plain">
           {[['Angkatan',student.angkatan],['Terdaftar sejak',fmtTanggal(student.daftar)],
             ['Penyimpanan data',mode==='firestore'?'Firestore (cloud)':'Demo lokal (perangkat ini)'],
-            ['IPK',ipk?ipk.toFixed(2):'—'],['SKS lulus',sksLulus+' / 144']]
+            ['IPK',ipk?ipk.toFixed(2):'—'],['SKS lulus',sksLulus+' / '+targetSks]]
             .map(([k,v])=><div key={k} className="row"><span className="grow"><small>{k}</small><b>{v}</b></span></div>)}
         </div>
+        <Kompetensi prodi={prodi} data={data} full/>
         <Ktm student={student} prodi={prodi}/>
-        <button className="btn danger-ghost" onClick={()=>{if(confirm('Hapus semua data mahasiswa di perangkat ini?'))setData(kosong)}}>Keluar & hapus data lokal</button>
+        {mauHapus?<div className="hapus-box"><p>Hapus semua data mahasiswa di perangkat ini? KTM, KRS, nilai dan tugas ikut hilang.</p>
+          <div className="hero-actions"><button className="btn danger-ghost" onClick={()=>{setMauHapus(false);setView('dashboard');setMatkul(null);setData({student:null,krs:{},absen:[],tugas:{},progress:{}})}}>Ya, hapus semua</button>
+          <button className="btn ghost-btn" onClick={()=>setMauHapus(false)}>Batal</button></div></div>
+        :<button className="btn danger-ghost" onClick={()=>setMauHapus(true)}>Keluar & hapus data lokal</button>}
       </section></div>}
     </main>
 
@@ -194,7 +207,7 @@ export default function App(){
 
 function Landing({dark,setDark,mode,onDaftar}){
   const [nama,setNama]=useState('');const [pilih,setPilih]=useState(null);const [sem,setSem]=useState(1)
-  const total=useMemo(()=>Object.values(JADWAL).flatMap(s=>Object.values(s).flat()).length,[])
+  const total=useMemo(()=>PRODI.reduce((a,p)=>a+matkulSemua(p.id).length,0),[])
   return <div className="app landing">
     <header className="appbar"><div className="appbar-in">
       <div className="brand"><span className="brand-mark">P</span><div><b>Pelajarin XI</b><small>Kampus Digital AI</small></div></div>
@@ -214,14 +227,16 @@ function Landing({dark,setDark,mode,onDaftar}){
         <button key={p.id} className={'prodi-card reveal'+(pilih?.id===p.id?' picked':'')}
           style={{animationDelay:`${i*60}ms`}} onClick={()=>setPilih(p)}>
           <span className="course-ic big" style={{background:p.warna}}>{p.kode}</span>
-          <span className="grow"><b>{p.nama}</b><small>{p.deskripsi}</small><small className="prospek">{p.prospek}</small></span>
+          <span className="grow"><b>{p.nama}</b><small>{p.deskripsi}</small><small className="prospek">{p.prospek}</small>
+            <small>8 semester · {matkulSemua(p.id).length} mata kuliah · {totalSksProdi(p.id)} SKS</small>
+            {pilih?.id===p.id&&<small className="kompetensi-mini">{p.kompetensi.profil}</small>}</span>
           {pilih?.id===p.id?<span className="check-chip"><I d={ICON.check}/></span>:<I d={ICON.arrow}/>}
         </button>)}</section>
       <div className="sec-head"><h3>2. Buat KTM mahasiswa baru</h3></div>
       <form className="form-card" onSubmit={e=>{e.preventDefault();if(nama.trim()&&pilih)onDaftar(nama.trim(),pilih,sem)}}>
         <label>Nama lengkap<input value={nama} onChange={e=>setNama(e.target.value)} placeholder="Nama sesuai KTM" maxLength={60} required/></label>
         <label>Semester awal<select value={sem} onChange={e=>setSem(+e.target.value)}>
-          <option value={1}>Semester 1</option><option value={2}>Semester 2</option></select></label>
+          {SEMESTERS.map(s=><option key={s} value={s}>Semester {s}</option>)}</select></label>
         <button className="btn big full" disabled={!nama.trim()||!pilih}>
           {pilih?`Daftar & buat KTM ${pilih.kode}`:'Pilih program studi dulu'}</button>
         <p className="hint">NIM dibuat otomatis. {mode==='firestore'?'Data tersimpan aman di Firestore.':'Mode demo: data tersimpan di perangkat ini.'}</p>
@@ -233,17 +248,17 @@ function Landing({dark,setDark,mode,onDaftar}){
 
 // ===== Ruang kuliah: panggung dosen + papan materi, BUKAN chat =====
 function Course({matkul,tab,setTab,prodi,onBack,onKuisDone}){
-  const buku=bukuOf(matkul),video=videoOf(matkul)
+  const buku=bukuOf(matkul),video=videoOf(matkul),jadwal=jadwalOf(matkul,prodi.id)
   return <div className="fade course-page">
     <div className="course-head">
       <button className="icon-btn plain" onClick={onBack} aria-label="Kembali"><I d={ICON.back}/></button>
-      <div className="grow"><h2>{matkul}</h2><small>{sksOf(matkul)} SKS · {prodi.nama} · dosen Mbak You</small></div>
+      <div className="grow"><h2>{matkul}</h2><small>{jadwal.sks} SKS · semester {jadwal.semester} · {jadwal.hari} {jadwal.jam} · {jadwal.ruang} · {prodi.nama}</small></div>
     </div>
     <div className="tabbar">{[['kelas','Ruang Kuliah'],['materi','Materi & Buku'],['kuis','Kuis']].map(([k,l])=>
       <button key={k} className={tab===k?'on':''} onClick={()=>setTab(k)}>{l}</button>)}</div>
     {tab==='kelas'&&<RuangKuliah matkul={matkul} buku={buku}/>}
-    {tab==='materi'&&<Materi matkul={matkul} buku={buku} video={video}/>}
-    {tab==='kuis'&&<Kuis matkul={matkul} onDone={onKuisDone}/>}
+    {tab==='materi'&&<Materi matkul={matkul} buku={buku} video={video} prodi={prodi}/>}
+    {tab==='kuis'&&<Kuis matkul={matkul} onDone={onKuisDone} prodi={prodi}/>}
   </div>
 }
 
@@ -261,29 +276,33 @@ function RuangKuliah({matkul,buku}){
     tanya:null})
   const [riwayat,setRiwayat]=useState(()=>load('pxi_riwayat_'+matkul,[]))
   const [input,setInput]=useState('');const [busy,setBusy]=useState(false);const busyRef=useRef(false)
+  const [progres,setProgres]=useState(null);const [dariCache,setDariCache]=useState(false)
   const tts=useTTS()
   useEffect(()=>{localStorage.setItem('pxi_papan_'+matkul,JSON.stringify(papan))},[papan,matkul])
   useEffect(()=>{localStorage.setItem('pxi_riwayat_'+matkul,JSON.stringify(riwayat.slice(-8)))},[riwayat,matkul])
   useEffect(()=>()=>tts.stop(),[])
-  async function ajar(pertanyaan,judul){
+  async function ajar(pertanyaan,judul,bebas=false){
     const q=(pertanyaan||'').trim()
     if(!q||busyRef.current)return // guard anti dobel kirim
-    busyRef.current=true;setBusy(true);tts.stop();setInput('')
+    busyRef.current=true;setBusy(true);tts.stop();setInput('');setDariCache(false)
+    setProgres({tahap:'mengirim',detik:0,percobaan:1})
     try{
-      const a=await tanyaAI(q,matkul)
+      const r=await tanyaAIDetail(q,matkul,{onProgress:setProgres,bypassCache:bebas})
+      const a=r.teks;setDariCache(r.dariCache)
       setPapan({judul:judul||q,isi:a,tanya:q})
       setRiwayat(r=>[...r.filter(x=>x!==q),q])
       tts.speak(a)
     }catch(e){setPapan({judul:'Koneksi terganggu',isi:e.message,tanya:q})}
-    busyRef.current=false;setBusy(false)
+    busyRef.current=false;setBusy(false);setProgres(null)
   }
+  const LABEL_TAHAP={cache:'Mengambil dari cache',mengirim:'Mengirim pertanyaan ke Mbak You',menunggu:'Mbak You menyusun penjelasan',mengulang:'Koneksi lambat, Mbak You mencoba lagi',menerima:'Menerima penjelasan',selesai:'Selesai',gagal:'Gagal'}
   const state=busy?'thinking':tts.speaking?'speaking':'idle'
   return <section className="lecture">
     <div className="stage-card">
       <div className="stage-bg"><span/><span/><span/></div>
       <Avatar state={state} size={168}/>
       <div className="stage-name"><b>Mbak You, M.Pd.</b>
-        <small><i className="dot"/> {busy?'Sedang menyiapkan materi…':tts.speaking?'Sedang mengajar':'Dosen AI · '+matkul}</small></div>
+        <small><i className="dot"/> {busy?`${LABEL_TAHAP[progres?.tahap]||'Menyiapkan materi'}… ${String((progres?.detik||0).toFixed(1)).replace('.',',')} detik${progres?.percobaan>1?' · percobaan ke-'+progres.percobaan:''}`:tts.speaking?'Sedang mengajar':'Dosen AI · '+matkul}</small></div>
       {tts.speaking&&tts.chunk&&<p className="subtitle" key={tts.chunk}>{tts.chunk}</p>}
       <div className="voice-row">
         {tts.supported&&(tts.speaking
@@ -295,16 +314,17 @@ function RuangKuliah({matkul,buku}){
 
     <article className={'board'+(busy?' loading':'')} aria-live="polite">
       <header><span className="board-tag">PAPAN MATERI</span>
-        {buku&&<span className="board-ref">Acuan: {buku.judul} — {buku.penulis} ({buku.tahun})</span>}</header>
+        {buku&&<span className="board-ref">Acuan: {buku.judul} — {buku.penulis} ({buku.tahun})</span>}
+        {!busy&&dariCache&&<span className="chip">Dari cache · instan</span>}</header>
       <h3>{busy?'Mbak You sedang menulis di papan…':papan.judul}</h3>
-      {busy?<div className="skeleton"><i/><i/><i/><i className="short"/></div>
+      {busy?<><p className="ai-progress">{LABEL_TAHAP[progres?.tahap]||'Menyiapkan materi'}… sudah {String((progres?.detik||0).toFixed(1)).replace('.',',')} detik{progres?.percobaan>1?` (percobaan ke-${progres.percobaan})`:''}. Penjelasan biasanya datang belasan detik, bukan macet.</p><div className="skeleton"><i/><i/><i/><i className="short"/></div></>
         :papan.isi.split(/\n+/).filter(Boolean).map((p,i)=><p key={i}>{p}</p>)}
     </article>
 
     <div className="topic-row">{TOPIK(matkul).map(([label,q])=>
       <button key={label} disabled={busy} onClick={()=>ajar(q,label+' · '+matkul)}>{label}</button>)}</div>
 
-    <form className="ask-bar" onSubmit={e=>{e.preventDefault();ajar(input)}}>
+    <form className="ask-bar" onSubmit={e=>{e.preventDefault();ajar(input,null,true)}}>
       <input value={input} onChange={e=>setInput(e.target.value)} maxLength={800}
         placeholder={`Tanya Mbak You soal ${matkul}…`} enterKeyHint="send"/>
       <button disabled={busy||!input.trim()} aria-label="Kirim pertanyaan">{busy?'…':<I d={ICON.send}/>}</button>
@@ -316,9 +336,10 @@ function RuangKuliah({matkul,buku}){
   </section>
 }
 
-function Materi({matkul,buku,video}){
+function Materi({matkul,buku,video,prodi}){
   const id=ytId(video?.link)
   return <section className="fade">
+    <CapaianMatkul matkul={matkul} prodiId={prodi.id}/>
     {buku&&<article className="book-card">
       <span className="book-cover"><I d={ICON.book}/></span>
       <div className="grow"><small>BUKU ACUAN KELAS</small><h3>{buku.judul}</h3>
@@ -335,7 +356,7 @@ function Materi({matkul,buku,video}){
   </section>
 }
 
-function Tugas({data,krsSem,upd}){
+function Tugas({data,krsSem,upd,prodi}){
   const semua=krsSem.flatMap(tugasOf).sort((a,b)=>a.tenggat.localeCompare(b.tenggat))
   const hasil=t=>{const v=data.tugas[t.id];return v&&typeof v==='object'?v:null}
   const selesai=semua.filter(t=>hasil(t)?.skor>=60).length
@@ -365,6 +386,7 @@ function Tugas({data,krsSem,upd}){
         </button>
         {open&&<div className="task-body">
           <p className="hint">{t.detail}</p>
+          <p className="capaian-latih"><b>Capaian yang dilatih tugas ini:</b> {capaianMatkul(t.matkul,prodi.id)[Number(t.id.split('#')[1])%capaianMatkul(t.matkul,prodi.id).length]}</p>
           {bukuOf(t.matkul)&&<p className="ref-line">Acuan: {bukuOf(t.matkul).judul} — {bukuOf(t.matkul).penulis}</p>}
           {h&&<div className={'feedback'+(lulus?' ok':' low')}>
             <b>{lulus?'Lulus':'Belum lulus'} · skor {h.skor}</b><p>{h.umpanBalik}</p>
@@ -384,22 +406,25 @@ function Tugas({data,krsSem,upd}){
 
 function Perpus({prodi,bukaMatkul}){
   const [q,setQ]=useState('')
-  const semua=[...JADWAL[prodi.id][1],...JADWAL[prodi.id][2]]
-    .filter(m=>(m+' '+(REFERENSI[m]?.buku.judul||'')+' '+(REFERENSI[m]?.buku.penulis||'')).toLowerCase().includes(q.toLowerCase()))
-  return <div className="fade"><div className="sec-head"><h3>Perpustakaan</h3></div>
+  const semua=matkulSemua(prodi.id)
+    .filter(m=>(m.nama+' semester '+m.semester+' '+(REFERENSI[m.nama]?.buku.judul||'')+' '+(REFERENSI[m.nama]?.buku.penulis||'')).toLowerCase().includes(q.toLowerCase()))
+  return <div className="fade"><div className="sec-head"><h3>Perpustakaan</h3><span className="chip">{semua.length} mata kuliah</span></div>
     <label className="search-bar"><I d={ICON.search}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Cari mata kuliah, judul buku, penulis…"/></label>
-    <section className="list">{semua.map(m=>{const r=REFERENSI[m];return <article key={m} className="ref-card">
-      <div className="grow"><b>{m}</b>
-        {r?.buku&&<small className="ref-line">{r.buku.judul} — {r.buku.penulis} ({r.buku.tahun})</small>}
+    <section className="list">{semua.map(m=>{const r=REFERENSI[m.nama];return <article key={m.nama} className="ref-card">
+      <div className="grow"><b>{m.nama}</b>
+        <small>Semester {m.semester} · {m.sks} SKS{m.jenis!=='wajib'?' · '+m.jenis:''}</small>
+        {r?.buku?<small className="ref-line">{r.buku.judul} — {r.buku.penulis} ({r.buku.tahun})</small>
+          :<small>Referensi belum dikurasi — belajar bareng Mbak You di kelasnya.</small>}
         {r?.video&&<small>Video: {r.video.judul} · {r.video.channel}</small>}</div>
       <div className="ref-actions">
         {r?.buku&&<a className="btn small ghost-btn" target="_blank" rel="noreferrer" href={r.buku.link}>Buku</a>}
         {r?.video&&<a className="btn small ghost-btn" target="_blank" rel="noreferrer" href={r.video.link}>Video</a>}
-        <button className="btn small" onClick={()=>bukaMatkul(m)}>Kelas</button>
-      </div></article>})}</section></div>
+        <button className="btn small" onClick={()=>bukaMatkul(m.nama)}>Kelas</button>
+      </div></article>})}</section>
+    {!semua.length&&<p className="hint">Tidak ketemu. Coba kata kunci lain.</p>}</div>
 }
 
-function Kuis({matkul,onDone}){
+function Kuis({matkul,onDone,prodi}){
   const [qs,setQs]=useState(null);const [idx,setIdx]=useState(0);const [pick,setPick]=useState(null);const [score,setScore]=useState(0);const [busy,setBusy]=useState(false);const [err,setErr]=useState('')
   const busyRef=useRef(false)
   async function start(){if(busyRef.current)return;busyRef.current=true;setBusy(true);setErr('')
@@ -407,6 +432,7 @@ function Kuis({matkul,onDone}){
     busyRef.current=false;setBusy(false)}
   if(!qs)return <section className="panel center fade"><span className="quiz-ic"><I d={ICON.grad}/></span><h3>Kuis {matkul}</h3>
     <p>5 soal pilihan ganda dari buku acuan, dibuatkan Mbak You. Skor terbaik tersimpan sebagai nilai.</p>
+    <p className="capaian-latih"><b>Capaian yang dilatih kuis ini:</b> {capaianMatkul(matkul,prodi.id).slice(0,2).join(' ')}</p>
     {err&&<p className="error">{err}</p>}<button className="btn big" onClick={start} disabled={busy}>{busy?'Mbak You menyusun soal…':'Mulai kuis'}</button></section>
   if(idx>=qs.length){const pct=Math.round(score/qs.length*100);return <section className="panel center pop"><div className="score">{pct}</div><h3>{pct>=80?'Luar biasa!':pct>=60?'Bagus, lanjutkan!':'Tetap semangat!'}</h3><p>Benar {score} dari {qs.length} soal {matkul}.</p><button className="btn" onClick={start}>Kuis baru</button></section>}
   const q=qs[idx]
@@ -419,5 +445,74 @@ function Kuis({matkul,onDone}){
     </div>
     {pick!==null&&<div className="explain pop"><b>{pick===q.jawaban?'Benar!':'Belum tepat.'}</b> {q.penjelasan||''}<br/>
       <button className="btn" onClick={()=>{if(idx+1>=qs.length)onDone(Math.round(score/qs.length*100));setIdx(idx+1);setPick(null)}}>{idx+1>=qs.length?'Lihat skor':'Soal berikutnya'}</button></div>}
+  </section>
+}
+
+// ===== KRS anti-bentrok: slot per semester unik, penolakan tetap dijaga =====
+function Krs({prodi,sem,krsSem,progress,upd}){
+  const [pesan,setPesan]=useState('')
+  const bentrokAda=cekBentrok(krsSem,prodi.id,sem)
+  function toggle(m,ambil){
+    if(ambil){setPesan('');upd(d=>({krs:{...d.krs,[sem]:krsSem.filter(x=>x!==m)}}));return}
+    const nabrak=cekBentrok([...krsSem,m],prodi.id,sem).filter(b=>b.a===m||b.b===m)
+    if(nabrak.length){
+      const b=nabrak[0],lawan=b.a===m?b.b:b.a
+      setPesan(`Tidak bisa ambil ${m}: bentrok dengan ${lawan} yang sudah kamu ambil, sama-sama ${b.hari} ${b.jam}. Lepas ${lawan} dulu kalau mau ganti.`)
+      return
+    }
+    setPesan('');upd(d=>({krs:{...d.krs,[sem]:[...krsSem,m]}}))
+  }
+  return <div className="fade"><div className="sec-head"><h3>Kartu Rencana Studi</h3>
+      <span className="chip">{krsSem.reduce((a,m)=>a+sksOf(m,prodi.id,sem),0)} SKS diambil</span></div>
+    <p className="hint">Semester {sem} · paket semester ini {sksSemester(prodi.id,sem)} SKS. Jadwal tiap mata kuliah beda hari/jam, jadi paket satu semester tidak akan bentrok. Centang yang kamu ambil.</p>
+    {pesan&&<p className="krs-pesan" role="alert">{pesan}</p>}
+    {!pesan&&bentrokAda.length>0&&<p className="krs-pesan" role="alert">Ada jadwal bentrok di KRS kamu: {bentrokAda.map(b=>b.pesan).join(' ')} Lepas salah satunya ya.</p>}
+    <section className="list">{KURIKULUM[prodi.id][sem].map(m=>{const ambil=krsSem.includes(m.nama);const j=jadwalOf(m.nama,prodi.id,sem);return (
+      <label key={m.nama} className={'row'+(ambil?' on':'')}>
+        <input type="checkbox" checked={ambil} onChange={()=>toggle(m.nama,ambil)}/>
+        <span className="grow"><b>{m.nama}</b>
+          <small>{m.sks} SKS{m.jenis!=='wajib'?' · '+m.jenis:''} · {j.hari} {j.jam} · {j.ruang}</small></span>
+        {progress[m.nama]!=null&&<span className="grade-chip">{gradeOf(progress[m.nama])[0]}</span>}
+      </label>)})}</section></div>
+}
+
+// ===== CPMK mata kuliah =====
+function CapaianMatkul({matkul,prodiId}){
+  return <article className="capaian-card">
+    <small>CAPAIAN PEMBELAJARAN MATA KULIAH (CPMK)</small>
+    <h3>Selesai mata kuliah ini, kamu bisa:</h3>
+    <ol>{capaianMatkul(matkul,prodiId).map((c,i)=><li key={i}>{c}</li>)}</ol>
+    <p className="hint">Tugas dan kuis mata kuliah ini melatih capaian di atas.</p>
+  </article>
+}
+
+// ===== Kompetensi prodi + peta progres capaian lulusan =====
+// Peta sederhana: mata kuliah kurikulum dibagi berurutan ke 10 capaian
+// lulusan; progres tiap capaian = mata kuliah kelompoknya yang sudah lulus
+// (nilai kuis >= 55). Tugas yang sudah dinilai lulus ikut diringkas di atas.
+function Kompetensi({prodi,data,full}){
+  const k=prodi.kompetensi;if(!k)return null
+  const semua=matkulSemua(prodi.id)
+  const perKelompok=Math.ceil(semua.length/k.capaian.length)
+  const lulus=m=>data.progress[m]>=55
+  const tugasLulus=semua.reduce((a,m)=>a+tugasOf(m.nama).filter(t=>data.tugas[t.id]?.skor>=60).length,0)
+  const kuisDinilai=semua.filter(m=>data.progress[m.nama]!=null).length
+  const matkulLulus=semua.filter(m=>lulus(m.nama)).length
+  return <section className="kompetensi">
+    <div className="sec-head"><h3>Kompetensi {prodi.nama}</h3>
+      <span className="chip">{matkulLulus}/{semua.length} matkul lulus</span></div>
+    <p className="hint">{k.profil}</p>
+    <div className="bidang-row">{k.bidang.map(b=><span key={b} className="chip">{b}</span>)}</div>
+    <p className="hint">Bukti progresmu: {kuisDinilai} kuis dinilai · {tugasLulus} tugas lulus dinilai Mbak You · {matkulLulus} mata kuliah lulus dari {semua.length}.</p>
+    <div className="peta">{k.capaian.map((c,i)=>{
+      const kelompok=semua.slice(i*perKelompok,(i+1)*perKelompok)
+      const done=kelompok.filter(m=>lulus(m.nama)).length
+      const pct=kelompok.length?Math.round(done/kelompok.length*100):0
+      return <div key={i} className="peta-row">
+        <div className="grow"><b>CPL {i+1}</b><small>{full||c.length<=110?c:c.slice(0,110)+'…'}</small></div>
+        <div className="peta-bar"><i style={{width:pct+'%'}}/></div>
+        <span className="peta-num">{done}/{kelompok.length}</span>
+      </div>})}</div>
+    {!full&&<p className="hint">Peta capaian lulusan (CPL): progres naik tiap mata kuliah kelompoknya lulus kuis. Detail profil lengkap ada di menu Profil.</p>}
   </section>
 }

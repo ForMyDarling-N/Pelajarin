@@ -309,3 +309,36 @@ footer{text-align:center;color:var(--muted);padding:32px 0 8px;font-size:13.5px}
  .shell{padding:16px 14px 104px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ===== semester 1-8, KRS anti-bentrok, kompetensi, progres AI ===== */
+.sem-stepper{display:flex;gap:8px;align-items:stretch}
+.sem-stepper .btn{padding:12px 15px;font-size:18px;line-height:1}
+.sem-stepper .btn:disabled{opacity:.35}
+.sem-select{background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:14px;padding:0 12px;font-weight:800;outline:none;cursor:pointer}
+.sem-select option{color:var(--ink);background:var(--surface)}
+.krs-pesan{background:#fdecea;border:1.5px solid var(--danger);color:#7b241c;border-radius:15px;padding:14px 16px;line-height:1.6;font-weight:600;margin:0 0 14px;animation:shake .4s}
+[data-theme=dark] .krs-pesan{background:#331612;color:#ffb4ab}
+.kompetensi{margin-top:8px}
+.kompetensi .hint{margin:0 0 12px}
+.bidang-row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.peta{display:grid;gap:10px;margin:0 0 12px}
+.peta-row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px;box-shadow:var(--shadow-sm)}
+.peta-row b{font-size:13px;color:var(--brand-dark)}
+[data-theme=dark] .peta-row b{color:#4ade80}
+.peta-row small{display:block;color:var(--muted);line-height:1.5;font-size:12.5px;margin-top:2px}
+.peta-bar{flex:none;width:74px;height:9px;background:var(--line);border-radius:99px;overflow:hidden}
+.peta-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--gold));border-radius:99px;transition:width .6s}
+.peta-num{flex:none;font-weight:800;font-size:13px;color:var(--muted);min-width:34px;text-align:right}
+.capaian-card{background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--gold);border-radius:20px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+.capaian-card small{letter-spacing:.13em;font-weight:900;font-size:10.5px;color:var(--accent)}
+.capaian-card h3{margin:6px 0 10px;font-size:18px}
+.capaian-card ol{margin:0 0 10px;padding-left:22px;line-height:1.7;font-size:14.5px;display:grid;gap:7px}
+.capaian-card .hint{margin:0}
+.capaian-latih{background:var(--soft);border-radius:13px;padding:12px 15px;line-height:1.65;font-size:14px;margin:0}
+.kompetensi-mini{color:var(--ink)!important;line-height:1.6}
+.ai-progress{color:var(--muted);font-weight:600;font-size:14px;line-height:1.6;margin:0 0 14px}
+.hapus-box{background:#fdecea;border:1.5px solid var(--danger);border-radius:16px;padding:16px}
+[data-theme=dark] .hapus-box{background:#331612}
+.hapus-box p{margin:0;line-height:1.6;font-weight:600}
+.hapus-box .hero-actions{margin-top:12px}
+@media(max-width:560px){.peta-bar{width:48px}.sem-select{padding:0 8px}}

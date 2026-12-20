@@ -2,14 +2,25 @@
 // Mode Firestore: bila env VITE_FIREBASE_* terisi, data mahasiswa disimpan di
 // Firestore koleksi `students`, satu dokumen per pengguna (id = uid Firebase Auth
 // anonim): {student, krs, absen, tugas, progress, updatedAt}.
-// Mode demo lokal: env kosong -> localStorage, situs tetap jalan penuh.
+// Mode demo lokal: Firestore tidak terjangkau -> localStorage, situs tetap jalan.
+// Config web Firebase di bawah memang publik (bukan rahasia); keamanan data
+// dijaga Firestore Rules (mahasiswa hanya akses dokumennya sendiri). Config
+// bawaan ini membuat deploy langsung mode cloud tanpa isi env di Vercel;
+// env VITE_FIREBASE_* tetap bisa menimpanya bila diisi.
+const bawaan={
+  apiKey:'AIzaSyBEtt6Anw9MZCKFnmhSqmJ8z_gIR_WuUs0',
+  authDomain:'pelajarin-xi.firebaseapp.com',
+  projectId:'pelajarin-xi',
+  storageBucket:'pelajarin-xi.firebasestorage.app',
+  messagingSenderId:'637339483512',
+  appId:'1:637339483512:web:7d5c7a3a9157da6cfc9c8d'}
 const cfg={
-  apiKey:import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain:import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId:import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket:import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId:import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId:import.meta.env.VITE_FIREBASE_APP_ID}
+  apiKey:import.meta.env.VITE_FIREBASE_API_KEY||bawaan.apiKey,
+  authDomain:import.meta.env.VITE_FIREBASE_AUTH_DOMAIN||bawaan.authDomain,
+  projectId:import.meta.env.VITE_FIREBASE_PROJECT_ID||bawaan.projectId,
+  storageBucket:import.meta.env.VITE_FIREBASE_STORAGE_BUCKET||bawaan.storageBucket,
+  messagingSenderId:import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID||bawaan.messagingSenderId,
+  appId:import.meta.env.VITE_FIREBASE_APP_ID||bawaan.appId}
 export const firestoreSiap=Boolean(cfg.apiKey&&cfg.projectId&&cfg.appId)
 const KEY='pxi_data_v2'
 const bacaLokal=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}}
