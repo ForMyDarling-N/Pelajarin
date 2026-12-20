@@ -8,12 +8,16 @@ export const HARI=['Senin','Selasa','Rabu','Kamis','Jumat']
 const JAM=['08.00–09.40','10.00–11.40','13.00–14.40','15.00–16.40','19.00–20.40']
 export const jadwalOf=(matkul,i)=>({hari:HARI[(i+hash(matkul))%5],jam:JAM[(i*2+hash(matkul))%5],
   ruang:'Ruang '+(101+hash(matkul)%20),dosen:'Mbak You, M.Pd.'})
-const JENIS_TUGAS=['Rangkuman materi','Studi kasus','Kuis mandiri','Presentasi singkat','Latihan soal']
+const JENIS_TUGAS=[
+ ['Rangkuman bab acuan','Baca bab pertama buku acuan mata kuliah ini, lalu tulis rangkuman 150-250 kata dengan bahasamu sendiri: konsep inti, istilah penting, dan satu contoh nyata.'],
+ ['Studi kasus','Ambil satu contoh nyata di sekitarmu yang berkaitan dengan mata kuliah ini. Jelaskan kasusnya, konsep apa yang bekerja di dalamnya, dan kesimpulanmu. Minimal 150 kata.'],
+ ['Esai konsep dasar','Jelaskan satu konsep paling dasar mata kuliah ini seolah mengajari teman yang belum tahu apa-apa. Sertakan definisi, contoh, dan kesalahan umum pemula. Minimal 150 kata.'],
+ ['Analisis kritis','Pilih satu topik mata kuliah ini, bandingkan dua sudut pandang atau dua cara penyelesaian, lalu tulis pendapatmu mana yang lebih baik dan alasannya. Minimal 150 kata.']]
 export const tugasOf=matkul=>[0,1].map(k=>{
   const h=hash(matkul+k),d=new Date();d.setDate(d.getDate()+2+h%12)
-  return{id:matkul+'#'+k,matkul,judul:`${JENIS_TUGAS[h%5]}: ${matkul}`,
-    tenggat:d.toISOString().slice(0,10),
-    detail:'Kerjakan setelah sesi kelas bersama Mbak You, lalu tandai selesai di sini.'}})
+  const [jenis,detail]=JENIS_TUGAS[(h+k)%4]
+  return{id:matkul+'#'+k,matkul,judul:`${jenis}: ${matkul}`,
+    tenggat:d.toISOString().slice(0,10),detail}})
 export const PENGUMUMAN=[
  {judul:'Kampus digital gratis untuk semua',isi:'Pelajarin XI terbuka gratis bagi siapa pun yang ingin kuliah tapi terkendala biaya. Tidak ada SPP, tidak ada uang pangkal, cukup perangkat dan semangat belajar.',tag:'Rektorat'},
  {judul:'Kelas bersama Mbak You 24/7',isi:'Dosen AI Mbak You siap mengajar kapan saja. Masuk ke mata kuliah, tanya apa pun, dan dengarkan penjelasannya dengan suara.',tag:'Akademik'},
